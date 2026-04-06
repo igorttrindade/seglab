@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Input Inválido — SegLab</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Syne:wght@400;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/shared.css">
+</head>
+<body>
+  <nav class="page-nav">
+    <a href="../index.html">← SegLab</a>
+    <span class="sep">/</span>
+    <span style="color: #a060f0">Input Inválido</span>
+  </nav>
+
+  <div class="hero" style="margin: 20px;">
+    <h2>Igor Trindade Tomaz - RA: 761551</h2>
+  </div>
+
+  <div class="page-header">
+    <div class="vuln-badge" style="color: #a060f0; border-color: rgba(160,96,240,0.4)">03 — Input Validation</div>
+    <h1>Input Inválido</h1>
+    <p>Endpoints que confiam no input do cliente sem validar tipo, tamanho, formato ou range ficam expostos a crashes, comportamentos inesperados e exploits. A regra de ouro: <em>nunca confie no cliente</em>.</p>
+  </div>
+
+  <div class="page-content">
+
+    <!-- CENÁRIOS -->
+    <div class="panel-full">
+      <div class="panel-label attack" style="color: #a060f0"><span class="dot" style="background:#a060f0"></span>Cenários de ataque</div>
+      <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; background: var(--border);">
+        <div style="background: var(--surface2); padding: 20px;">
+          <div style="font-family: var(--mono); font-size: 11px; color: #a060f0; margin-bottom: 8px">TYPE CONFUSION</div>
+          <p>Enviar string onde se espera número, array onde se espera string, null em campo obrigatório.</p>
+        </div>
+        <div style="background: var(--surface2); padding: 20px;">
+          <div style="font-family: var(--mono); font-size: 11px; color: #f04060; margin-bottom: 8px">BUFFER OVERFLOW</div>
+          <p>Enviar payload gigantesco (MB em campo de nome) para travar processamento ou estourar alocação.</p>
+        </div>
+        <div style="background: var(--surface2); padding: 20px;">
+          <div style="font-family: var(--mono); font-size: 11px; color: #f0a000; margin-bottom: 8px">BOUNDARY VIOLATION</div>
+          <p>Valores negativos onde só se aceita positivo, datas impossíveis, porcentagens > 100%.</p>
+        </div>
+        <div style="background: var(--surface2); padding: 20px;">
+          <div style="font-family: var(--mono); font-size: 11px; color: #00c8f0; margin-bottom: 8px">FORMAT ATTACK</div>
+          <p>E-mail sem @, CPF com letras, JSON malformado, path traversal em nomes de arquivo.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- DEMO ENDPOINT DE DESCONTO -->
+    <div class="panel">
+      <div class="panel-label attack" style="color: #a060f0"><span class="dot" style="background:#a060f0"></span>Demo — API de Desconto (Vulnerável)</div>
+      <p>Endpoint <code style="color: #a060f0">POST /api/apply-discount</code> que calcula preço sem validação.</p>
+
+      <div class="lab-form" style="margin-top: 16px;">
+        <div class="field-group">
+          <label>Preço original (R$)</label>
+          <input id="price" class="lab-input" type="text" value="100">
+        </div>
+        <div class="field-group">
+          <label>Desconto (%)</label>
+          <input id="discount" class="lab-input" type="text" value="10">
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button class="btn btn-attack" onclick="calcVuln()">▶ Calcular (Vulnerável)</button>
+          <button class="btn btn-warn" onclick="fillAttack('negative')">desconto -50%</button>
+          <button class="btn btn-warn" onclick="fillAttack('overflow')">desconto 999%</button>
+          <button class="btn btn-warn" onclick="fillAttack('string')">tipo errado</button>
+          <button class="btn btn-warn" onclick="fillAttack('null')">campo vazio</button>
+        </div>
+      </div>
+      <div id="vuln-calc-result" class="output-box neutral" style="margin-top: 16px">
+        <span style="color: var(--muted)">// Resultado aparecerá aqui...</span>
+      </div>
+    </div>
+
+    <!-- DEMO PROTEGIDO -->
+    <div class="panel">
+      <div class="panel-label defense"><span class="dot"></span>Demo — API de Desconto (Protegida)</div>
+
+      <div class="lab-form" style="margin-top: 16px;">
+        <div class="field-group">
+          <label>Preço original (R$)</label>
+          <input id="price-safe" class="lab-input" type="text" value="100">
+        </div>
+        <div class="field-group">
+          <label>Desconto (%)</label>
+          <input id="discount-safe" class="lab-input" type="text" value="10">
+        </div>
+        <button class="btn btn-defense" onclick="calcSafe()">▶ Calcular (Protegido)</button>
+      </div>
+      <div id="safe-calc-result" class="output-box neutral" style="margin-top: 16px">
+        <span style="color: var(--muted)">// Resultado aparecerá aqui...</span>
+      </div>
+
+      <h3 style="margin-top: 24px">Validação com Pydantic (FastAPI)</h3>
+      <div class="code-block">
+<span class="c-yellow">from</span> pydantic <span class="c-yellow">import</span> BaseModel, Field, validator
+<span class="c-yellow">from</span> fastapi <span class="c-yellow">import</span> FastAPI
+
+app = FastAPI()
+
+<span class="c-yellow">class</span> <span class="c-blue">DiscountRequest</span>(BaseModel):
+    price: <span class="c-blue">float</span> = Field(gt=0, le=1_000_000)
+    discount: <span class="c-blue">float</span> = Field(ge=0, le=100)
+    customer_email: <span class="c-blue">str</span>
+
+    <span class="c-blue">@validator</span>(<span class="c-green">'customer_email'</span>)
+    <span class="c-yellow">def</span> validate_email(cls, v):
+        <span class="c-yellow">if</span> <span class="c-green">'@'</span> <span class="c-yellow">not in</span> v:
+            <span class="c-yellow">raise</span> ValueError(<span class="c-green">'Email inválido'</span>)
+        <span class="c-yellow">return</span> v.lower()
+
+<span class="c-blue">@app</span>.post(<span class="c-green">'/api/discount'</span>)
+<span class="c-yellow">def</span> apply_discount(req: DiscountRequest):
+    <span class="c-muted"># Pydantic já validou tudo!</span>
+    final = req.price * (1 - req.discount/100)
+    <span class="c-yellow">return</span> {<span class="c-green">"final_price"</span>: final}
+      </div>
+    </div>
+
+    <!-- PATH TRAVERSAL DEMO -->
+    <div class="panel">
+      <div class="panel-label attack" style="color: #f04060"><span class="dot"></span>Demo — Path Traversal</div>
+      <p>Endpoint de download que usa o nome do arquivo sem sanitizar permite acesso a arquivos do sistema.</p>
+
+      <div class="lab-form" style="margin-top: 16px;">
+        <div class="field-group">
+          <label>Nome do arquivo</label>
+          <input id="path-input" class="lab-input" value="report.pdf">
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button class="btn btn-attack" onclick="pathTraversal(false)">▶ Download (Vulnerável)</button>
+          <button class="btn btn-warn" onclick="document.getElementById('path-input').value='../../../etc/passwd'">payload: /etc/passwd</button>
+          <button class="btn btn-warn" onclick="document.getElementById('path-input').value='../config/.env'">payload: .env</button>
+        </div>
+      </div>
+      <div id="path-result" class="output-box neutral" style="margin-top: 16px">
+        <span style="color: var(--muted)">// Resultado aqui...</span>
+      </div>
+    </div>
+
+    <!-- PATH TRAVERSAL DEFESA -->
+    <div class="panel">
+      <div class="panel-label defense"><span class="dot"></span>Defesa — Path Traversal</div>
+
+      <div class="lab-form" style="margin-top: 16px;">
+        <div class="field-group">
+          <label>Nome do arquivo</label>
+          <input id="path-safe-input" class="lab-input" value="../../../etc/passwd">
+        </div>
+        <button class="btn btn-defense" onclick="pathTraversal(true)">▶ Download (Protegido)</button>
+      </div>
+      <div id="path-safe-result" class="output-box neutral" style="margin-top: 16px">
+        <span style="color: var(--muted)">// Resultado aqui...</span>
+      </div>
+
+      <div class="code-block" style="margin-top: 16px">
+<span class="c-yellow">import</span> os, pathlib
+
+BASE_DIR = pathlib.Path(<span class="c-green">"/app/uploads"</span>)
+
+<span class="c-yellow">def</span> safe_download(filename: str):
+    <span class="c-muted"># Resolve o path absoluto</span>
+    target = (BASE_DIR / filename).resolve()
+
+    <span class="c-muted"># Verifica se está dentro do diretório</span>
+    <span class="c-yellow">if</span> <span class="c-yellow">not</span> target.is_relative_to(BASE_DIR):
+        <span class="c-yellow">raise</span> PermissionError(<span class="c-green">"Acesso negado"</span>)
+
+    <span class="c-muted"># Só permite extensões específicas</span>
+    <span class="c-yellow">if</span> target.suffix <span class="c-yellow">not in</span> [<span class="c-green">'.pdf'</span>,<span class="c-green">'.csv'</span>]:
+        <span class="c-yellow">raise</span> ValueError(<span class="c-green">"Tipo não permitido"</span>)
+
+    <span class="c-yellow">return</span> target.read_bytes()
+      </div>
+    </div>
+
+    <!-- CHECKLIST -->
+    <div class="panel-full">
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 40px;">
+        <div>
+          <div class="panel-label attack" style="color: #a060f0"><span class="dot" style="background:#a060f0"></span>Impacto potencial</div>
+          <table class="impact-table">
+            <tr><th>Tipo</th><th>Severidade</th><th>Consequência</th></tr>
+            <tr><td>Path Traversal</td><td><span class="badge badge-crit">Crítico</span></td><td>Leitura de arquivos do sistema</td></tr>
+            <tr><td>Type Confusion</td><td><span class="badge badge-high">Alto</span></td><td>Crash, comportamento imprevisível</td></tr>
+            <tr><td>Boundary Violation</td><td><span class="badge badge-high">Alto</span></td><td>Preços negativos, fraude</td></tr>
+            <tr><td>Buffer / Size</td><td><span class="badge badge-med">Médio</span></td><td>DoS por esgotamento de memória</td></tr>
+          </table>
+        </div>
+        <div>
+          <div class="panel-label defense"><span class="dot"></span>Checklist de defesa</div>
+          <ul class="step-list">
+            <li><span class="step-num" style="color:#a060f0">✓</span><div>Validar <strong>tipo, tamanho, range e formato</strong> de todo input</div></li>
+            <li><span class="step-num" style="color:#a060f0">✓</span><div>Usar <strong>Pydantic</strong> (FastAPI) ou <strong>Marshmallow</strong> (Flask) para schemas</div></li>
+            <li><span class="step-num" style="color:#a060f0">✓</span><div>Sanitizar nomes de arquivo — <code>os.path.basename()</code> + checagem de diretório</div></li>
+            <li><span class="step-num" style="color:#a060f0">✓</span><div>Nunca confiar em validação do front-end — revalidar sempre no backend</div></li>
+            <li><span class="step-num" style="color:#a060f0">✓</span><div>Limitar tamanho máximo de request (<code>MAX_CONTENT_LENGTH</code> no Flask)</div></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    function fillAttack(type) {
+      const p = document.getElementById('price');
+      const d = document.getElementById('discount');
+      if (type === 'negative') { p.value = '100'; d.value = '-50'; }
+      else if (type === 'overflow') { p.value = '100'; d.value = '999'; }
+      else if (type === 'string') { p.value = 'cem reais'; d.value = 'dez'; }
+      else if (type === 'null') { p.value = ''; d.value = ''; }
+    }
+
+    function calcVuln() {
+      const price = document.getElementById('price').value;
+      const discount = document.getElementById('discount').value;
+      const el = document.getElementById('vuln-calc-result');
+
+      // Vulnerável: aceita qualquer coisa sem validar
+      const p = parseFloat(price);
+      const d = parseFloat(discount);
+      const final = p * (1 - d / 100);
+
+      if (isNaN(final)) {
+        el.className = 'output-box err';
+        el.innerHTML = `💥 CRASH: TypeError — não consegue calcular com "${price}" e "${discount}"\n\nEm Python isso lançaria uma exceção não tratada.\nStack trace exposto ao cliente pode vazar arquitetura interna.`;
+      } else if (d < 0) {
+        el.className = 'output-box err';
+        el.innerHTML = `🚨 LÓGICA EXPLORADA!\nDesconto negativo aceito!\nPreço final: R$ ${final.toFixed(2)}\n\nO cliente PAGOU MAIS do que o esperado.\nOu em um sistema de crédito, gerou crédito indevido.`;
+      } else if (d > 100) {
+        el.className = 'output-box err';
+        el.innerHTML = `🚨 PREÇO NEGATIVO!\nPreço final: R$ ${final.toFixed(2)}\n\nDesconto de ${d}% aceito sem limite.\nLoja "deve" dinheiro ao cliente — fraude!`;
+      } else {
+        el.className = 'output-box warn';
+        el.innerHTML = `Preço final: R$ ${final.toFixed(2)}\n(Input foi válido — sem ataque neste caso)`;
+      }
+    }
+
+    function calcSafe() {
+      const price = document.getElementById('price-safe').value;
+      const discount = document.getElementById('discount-safe').value;
+      const el = document.getElementById('safe-calc-result');
+
+      const p = parseFloat(price);
+      const d = parseFloat(discount);
+
+      const errors = [];
+      if (!price || isNaN(p)) errors.push('❌ price: deve ser um número válido');
+      else if (p <= 0) errors.push('❌ price: deve ser maior que 0');
+      else if (p > 1000000) errors.push('❌ price: valor excede o limite máximo (R$ 1.000.000)');
+
+      if (!discount && discount !== '0') errors.push('❌ discount: campo obrigatório');
+      else if (isNaN(d)) errors.push('❌ discount: deve ser um número');
+      else if (d < 0) errors.push('❌ discount: não pode ser negativo');
+      else if (d > 100) errors.push('❌ discount: não pode exceder 100%');
+
+      if (errors.length > 0) {
+        el.className = 'output-box err';
+        el.innerHTML = `Validação falhou (422 Unprocessable Entity):\n\n${errors.join('\n')}`;
+      } else {
+        const final = p * (1 - d / 100);
+        el.className = 'output-box ok';
+        el.innerHTML = `✓ Todos os campos válidos\nPreço original: R$ ${p.toFixed(2)}\nDesconto: ${d}%\nPreço final: R$ ${final.toFixed(2)}`;
+      }
+    }
+
+    function pathTraversal(safe) {
+      const filename = document.getElementById(safe ? 'path-safe-input' : 'path-input').value;
+      const el = document.getElementById(safe ? 'path-safe-result' : 'path-result');
+      const baseDir = '/app/uploads/';
+
+      if (!safe) {
+        const resolvedPath = baseDir + filename;
+        el.className = 'output-box err';
+        if (filename.includes('..') || filename.startsWith('/')) {
+          el.innerHTML = `🚨 PATH TRAVERSAL EXPLORADO!\n\nPath solicitado: ${resolvedPath}\nPath real: ${filename.replace(/\.\.\//g, '/').replace('/app/uploads/', '/')}\n\nEm um servidor vulnerável, o atacante poderia ler:\n• /etc/passwd (senhas do sistema)\n• /app/config/.env (chaves de API)\n• Qualquer arquivo acessível ao processo`;
+        } else {
+          el.className = 'output-box neutral';
+          el.innerHTML = `Arquivo: ${baseDir}${filename}\nServindo conteúdo do arquivo... [simulado]`;
+        }
+      } else {
+        // Simulação de validação segura
+        const normalized = filename.replace(/\\/g, '/');
+        if (normalized.includes('..') || normalized.startsWith('/')) {
+          el.className = 'output-box ok';
+          el.innerHTML = `✓ BLOQUEADO (403 Forbidden)\n\nPath "${filename}" contém traversal sequence.\nPath absoluto resolvido foge do diretório base.\n→ Acesso negado.`;
+        } else {
+          const ext = filename.split('.').pop().toLowerCase();
+          if (!['pdf', 'csv', 'txt'].includes(ext)) {
+            el.className = 'output-box ok';
+            el.innerHTML = `✓ BLOQUEADO (400 Bad Request)\n\nExtensão ".${ext}" não é permitida.\nExtensões aceitas: .pdf, .csv, .txt`;
+          } else {
+            el.className = 'output-box ok';
+            el.innerHTML = `✓ Arquivo válido e seguro\nServindo: ${baseDir}${filename}`;
+          }
+        }
+      }
+    }
+  </script>
+</body>
+</html>

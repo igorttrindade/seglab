@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IDOR — SegLab</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Syne:wght@400;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/shared.css">
+</head>
+<body>
+  <nav class="page-nav">
+    <a href="../index.html">← SegLab</a>
+    <span class="sep">/</span>
+    <span style="color: #f060a0">IDOR</span>
+  </nav>
+
+  <div class="hero" style="margin: 20px;">
+    <h2>Igor Trindade Tomaz - RA: 761551</h2>
+  </div>
+
+  <div class="page-header">
+    <div class="vuln-badge" style="color: #f060a0; border-color: rgba(240,96,160,0.4)">06 — Broken Object Level Auth</div>
+    <h1>IDOR</h1>
+    <p>Insecure Direct Object Reference — quando um endpoint aceita um ID do cliente e devolve o recurso sem verificar se o usuário <em>logado</em> tem permissão de acessá-lo. Alterar <code>user_id=42</code> para <code>user_id=43</code> pode expor dados de outro usuário.</p>
+  </div>
+
+  <div class="page-content">
+
+    <!-- CONCEITO -->
+    <div class="panel-full">
+      <div class="panel-label attack" style="color:#f060a0"><span class="dot" style="background:#f060a0"></span>Como funciona o IDOR</div>
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 32px;">
+        <div>
+          <h3>Código vulnerável</h3>
+          <div class="code-block">
+<span class="c-muted"># ❌ VULNERÁVEL — sem checar ownership</span>
+<span class="c-blue">@app</span>.route(<span class="c-green">'/api/orders/&lt;int:order_id&gt;'</span>)
+<span class="c-blue">@login_required</span>
+<span class="c-yellow">def</span> get_order(order_id):
+    <span class="c-muted"># Qualquer usuário logado pode</span>
+    <span class="c-muted"># acessar QUALQUER pedido!</span>
+    order = Order.query.get(order_id)
+    <span class="c-yellow">return</span> jsonify(order)
+
+<span class="c-muted"># Atacante logado como user_id=42 acessa:</span>
+<span class="c-red">GET /api/orders/1  → pedido do user_id=1</span>
+<span class="c-red">GET /api/orders/2  → pedido do user_id=2</span>
+<span class="c-red">GET /api/orders/99 → pedido do user_id=99</span>
+          </div>
+        </div>
+        <div>
+          <h3>Código seguro</h3>
+          <div class="code-block">
+<span class="c-muted"># ✅ SEGURO — verifica ownership</span>
+<span class="c-blue">@app</span>.route(<span class="c-green">'/api/orders/&lt;int:order_id&gt;'</span>)
+<span class="c-blue">@login_required</span>
+<span class="c-yellow">def</span> get_order_safe(order_id):
+    order = Order.query.filter_by(
+        id=order_id,
+        <span class="c-green">user_id=current_user.id</span>  <span class="c-muted"># ← chave!</span>
+    ).first_or_404()
+
+    <span class="c-yellow">return</span> jsonify(order)
+
+<span class="c-muted"># Mesmo com qualquer ID, retorna 404
+# se o pedido não for do usuário logado</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- DEMO VULNERÁVEL -->
+    <div class="panel">
+      <div class="panel-label attack" style="color:#f060a0"><span class="dot" style="background:#f060a0"></span>Demo — API de Perfil (Vulnerável)</div>
+      <p>Você está logado como <strong style="color:#f060a0">user_id=42</strong>. Tente acessar perfis de outros usuários.</p>
+
+      <div class="lab-form" style="margin-top: 16px;">
+        <div class="field-group">
+          <label>GET /api/users/<span style="color:#f060a0">{user_id}</span>/profile</label>
+          <div style="display: flex; gap: 8px; align-items: center;">
+            <span style="font-family: var(--mono); font-size: 12px; color: var(--muted)">/api/users/</span>
+            <input id="idor-id" class="lab-input" type="number" value="42" style="width: 80px;">
+            <span style="font-family: var(--mono); font-size: 12px; color: var(--muted)">/profile</span>
+          </div>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button class="btn btn-attack" onclick="fetchProfile(false)">▶ GET (Vulnerável)</button>
+          <button class="btn btn-warn" onclick="document.getElementById('idor-id').value=1;fetchProfile(false)">ID 1 (admin)</button>
+          <button class="btn btn-warn" onclick="document.getElementById('idor-id').value=99;fetchProfile(false)">ID 99 (aleatório)</button>
+        </div>
+      </div>
+
+      <div id="idor-result" class="output-box neutral" style="margin-top: 16px;">
+        <span style="color: var(--muted)">// Resposta da API aparecerá aqui...</span>
+      </div>
+    </div>
+
+    <!-- DEMO SEGURO -->
+    <div class="panel">
+      <div class="panel-label defense"><span class="dot"></span>Demo — API de Perfil (Protegida)</div>
+      <p>Você continua logado como <strong style="color:#00f0a0">user_id=42</strong>. Tente acessar outros.</p>
+
+      <div class="lab-form" style="margin-top: 16px;">
+        <div class="field-group">
+          <label>GET /api/users/<span style="color:#00f0a0">{user_id}</span>/profile</label>
+          <div style="display: flex; gap: 8px; align-items: center;">
+            <span style="font-family: var(--mono); font-size: 12px; color: var(--muted)">/api/users/</span>
+            <input id="idor-safe-id" class="lab-input" type="number" value="42" style="width: 80px;">
+            <span style="font-family: var(--mono); font-size: 12px; color: var(--muted)">/profile</span>
+          </div>
+        </div>
+        <button class="btn btn-defense" onclick="fetchProfile(true)">▶ GET (Protegido)</button>
+      </div>
+
+      <div id="idor-safe-result" class="output-box neutral" style="margin-top: 16px;">
+        <span style="color: var(--muted)">// Resposta da API protegida...</span>
+      </div>
+
+      <h3 style="margin-top: 24px">Alternativa: usar UUID em vez de ID sequencial</h3>
+      <div class="code-block">
+<span class="c-yellow">import</span> uuid
+<span class="c-yellow">from</span> sqlalchemy <span class="c-yellow">import</span> Column, String
+
+<span class="c-yellow">class</span> <span class="c-blue">Order</span>(Base):
+    <span class="c-muted"># Em vez de id=1, 2, 3... (previsível)</span>
+    id = Column(String, default=<span class="c-yellow">lambda</span>: str(uuid.uuid4()))
+    <span class="c-muted"># id = "f47ac10b-58cc-4372-a567-..."</span>
+    <span class="c-muted"># Muito mais difícil de enumerar</span>
+      </div>
+    </div>
+
+    <!-- IMPACTO E CHECKLIST -->
+    <div class="panel-full">
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 40px;">
+        <div>
+          <div class="panel-label attack" style="color:#f060a0"><span class="dot" style="background:#f060a0"></span>Impacto potencial</div>
+          <table class="impact-table">
+            <tr><th>Recurso exposto</th><th>Severidade</th><th>Exemplo</th></tr>
+            <tr><td>Dados de perfil</td><td><span class="badge badge-high">Alto</span></td><td>CPF, endereço, telefone</td></tr>
+            <tr><td>Pedidos / compras</td><td><span class="badge badge-high">Alto</span></td><td>Histórico financeiro</td></tr>
+            <tr><td>Dados médicos</td><td><span class="badge badge-crit">Crítico</span></td><td>Prontuário de pacientes</td></tr>
+            <tr><td>Documentos internos</td><td><span class="badge badge-crit">Crítico</span></td><td>Contratos, boletos</td></tr>
+            <tr><td>Actions (DELETE/PUT)</td><td><span class="badge badge-crit">Crítico</span></td><td>Deletar conta de outro user</td></tr>
+          </table>
+        </div>
+        <div>
+          <div class="panel-label defense"><span class="dot"></span>Checklist de defesa</div>
+          <ul class="step-list">
+            <li><span class="step-num" style="color:#f060a0">✓</span><div>Sempre filtrar por <code>user_id=current_user.id</code> nas queries</div></li>
+            <li><span class="step-num" style="color:#f060a0">✓</span><div>Usar UUIDs em vez de IDs sequenciais — dificulta enumeração</div></li>
+            <li><span class="step-num" style="color:#f060a0">✓</span><div>Testes automatizados de autorização (pytest com múltiplos usuários)</div></li>
+            <li><span class="step-num" style="color:#f060a0">✓</span><div>Princípio do <strong>menor privilégio</strong> em todas as rotas</div></li>
+            <li><span class="step-num" style="color:#f060a0">✓</span><div>Logs de acesso — monitorar padrões de enumeração de IDs</div></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const CURRENT_USER_ID = 42;
+
+    const fakeUsers = {
+      1:  {id: 1, name: 'Admin Root', email: 'admin@empresa.com', role: 'admin', cpf: '111.111.111-11', balance: 'R$ 50.000,00'},
+      10: {id: 10, name: 'João Silva', email: 'joao@email.com', role: 'user', cpf: '222.333.444-55', balance: 'R$ 1.250,00'},
+      42: {id: 42, name: 'Você (atacante)', email: 'atacante@email.com', role: 'user', cpf: '999.999.999-99', balance: 'R$ 0,00'},
+      99: {id: 99, name: 'Maria Santos', email: 'maria@email.com', role: 'user', cpf: '777.888.999-00', balance: 'R$ 3.700,00'},
+    };
+
+    function fetchProfile(safe) {
+      const idInput = document.getElementById(safe ? 'idor-safe-id' : 'idor-id').value;
+      const id = parseInt(idInput);
+      const el = document.getElementById(safe ? 'idor-safe-result' : 'idor-result');
+
+      if (safe) {
+        if (id !== CURRENT_USER_ID) {
+          el.className = 'output-box ok';
+          el.innerHTML = `✓ BLOQUEADO (403 Forbidden)\n\nO ID ${id} não corresponde ao usuário logado (${CURRENT_USER_ID}).\nAcesso negado.\n\nHTTP/1.1 403 Forbidden\n{"error": "Você não tem permissão para acessar este recurso"}`;
+        } else {
+          const user = fakeUsers[CURRENT_USER_ID];
+          el.className = 'output-box ok';
+          el.innerHTML = `✓ 200 OK — Seu próprio perfil:\n\n${JSON.stringify(user, null, 2)}`;
+        }
+      } else {
+        const user = fakeUsers[id] || {id: id, name: `Usuário ${id}`, email: `user${id}@email.com`, role: 'user', cpf: `${id}${id}${id}.${id}${id}${id}.${id}${id}${id}-${id}${id}`, balance: 'R$ ???'};
+        el.className = 'output-box err';
+        if (id === CURRENT_USER_ID) {
+          el.className = 'output-box warn';
+          el.innerHTML = `200 OK — Seu próprio perfil (legítimo):\n\n${JSON.stringify(user, null, 2)}`;
+        } else {
+          el.innerHTML = `🚨 IDOR EXPLORADO!\nAcessando dados do user_id=${id} sem autorização:\n\n${JSON.stringify(user, null, 2)}\n\nDados sensíveis expostos: CPF, email, saldo!`;
+        }
+      }
+    }
+  </script>
+</body>
+</html>

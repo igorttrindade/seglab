@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SegLab — Laboratório de Segurança de Dados</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Syne:wght@400;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #050810;
+      --surface: #0c1120;
+      --border: #1a2540;
+      --accent: #00f0a0;
+      --accent2: #f04060;
+      --accent3: #f0a000;
+      --text: #c8d8f0;
+      --muted: #4a6080;
+      --mono: 'Share Tech Mono', monospace;
+      --sans: 'Syne', sans-serif;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Grid background */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(0,240,160,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,240,160,0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    header {
+      position: relative;
+      z-index: 10;
+      padding: 60px 40px 40px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: flex-end;
+      gap: 40px;
+    }
+    .logo-tag {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--accent);
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+    h1 {
+      font-size: clamp(48px, 7vw, 96px);
+      font-weight: 800;
+      line-height: 0.9;
+      letter-spacing: -3px;
+      color: #fff;
+    }
+    h1 span { color: var(--accent); }
+    .header-desc {
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.7;
+      max-width: 340px;
+      border-left: 2px solid var(--border);
+      padding-left: 20px;
+      margin-bottom: 8px;
+    }
+
+    .warning-banner {
+      position: relative;
+      z-index: 10;
+      background: rgba(240, 64, 96, 0.08);
+      border: 1px solid rgba(240, 64, 96, 0.3);
+      margin: 30px 40px;
+      padding: 16px 24px;
+      border-radius: 4px;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--accent2);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .warning-banner::before {
+      content: '⚠';
+      font-size: 18px;
+    }
+
+    main {
+      position: relative;
+      z-index: 10;
+      padding: 40px;
+    }
+
+    .section-label {
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 24px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .section-label::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 2px;
+      background: var(--border);
+      border: 1px solid var(--border);
+    }
+
+    .vuln-card {
+      background: var(--surface);
+      padding: 32px;
+      text-decoration: none;
+      color: inherit;
+      display: block;
+      position: relative;
+      overflow: hidden;
+      transition: background 0.2s;
+    }
+    .vuln-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      background: var(--card-color, var(--accent));
+      transform: scaleX(0);
+      transform-origin: left;
+      transition: transform 0.3s ease;
+    }
+    .vuln-card:hover { background: #111827; }
+    .vuln-card:hover::before { transform: scaleX(1); }
+
+    .card-number {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 16px;
+    }
+    .card-icon {
+      font-size: 32px;
+      margin-bottom: 16px;
+      display: block;
+    }
+    .card-title {
+      font-size: 20px;
+      font-weight: 700;
+      color: #fff;
+      margin-bottom: 8px;
+    }
+    .card-subtitle {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--card-color, var(--accent));
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      margin-bottom: 12px;
+    }
+    .card-desc {
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+    .card-arrow {
+      position: absolute;
+      bottom: 32px;
+      right: 32px;
+      font-family: var(--mono);
+      font-size: 20px;
+      color: var(--border);
+      transition: color 0.2s, transform 0.2s;
+    }
+    .vuln-card:hover .card-arrow {
+      color: var(--card-color, var(--accent));
+      transform: translate(4px, -4px);
+    }
+
+    footer {
+      position: relative;
+      z-index: 10;
+      padding: 40px;
+      border-top: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 60px;
+      display: flex;
+      justify-content: space-between;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="logo-block">
+      <div class="logo-tag">// laboratório educacional de segurança de dados</div>
+      <h1>Seg<span>Lab</span></h1>
+    </div>
+    <p class="header-desc">
+      Laboratório interativo de vulnerabilidades em endpoints para a aula de Segurança de Dados.<br>
+      Cada módulo demonstra um ataque real e sua defesa.<br>
+      100% local — sem dados reais em risco.
+    </p>
+  </header>
+
+  <div class="hero" style="margin: 20px;">
+    <h2>Igor Trindade Tomaz - RA: 761551</h2>
+  </div>
+
+  <div class="warning-banner">
+    AVISO — Este laboratório foi criado exclusivamente para a atividade da aula de Segurança de Dados.
+    Todas as vulnerabilidades são simuladas em ambiente controlado. Nunca aplique estas técnicas em sistemas reais sem autorização.
+  </div>
+
+  <main>
+    <div class="section-label">módulos de vulnerabilidade</div>
+
+    <div class="cards-grid">
+
+      <a href="pages/sql-injection.html" class="vuln-card" style="--card-color: #f04060">
+        <div class="card-number">01 /</div>
+        <span class="card-icon">🗄️</span>
+        <div class="card-title">SQL Injection</div>
+        <div class="card-subtitle">Database Attack</div>
+        <div class="card-desc">Manipulação de consultas SQL para bypass de autenticação, extração e destruição de dados.</div>
+        <span class="card-arrow">↗</span>
+      </a>
+
+      <a href="pages/xss.html" class="vuln-card" style="--card-color: #f0a000">
+        <div class="card-number">02 /</div>
+        <span class="card-icon">📜</span>
+        <div class="card-title">XSS</div>
+        <div class="card-subtitle">Script Injection</div>
+        <div class="card-desc">Injeção de código JavaScript malicioso que executa no navegador de outras vítimas.</div>
+        <span class="card-arrow">↗</span>
+      </a>
+
+      <a href="pages/invalid-input.html" class="vuln-card" style="--card-color: #a060f0">
+        <div class="card-number">03 /</div>
+        <span class="card-icon">📋</span>
+        <div class="card-title">Input Inválido</div>
+        <div class="card-subtitle">Input Validation</div>
+        <div class="card-desc">Envio de dados malformados, fora do tipo esperado ou com tamanho excessivo para causar falhas.</div>
+        <span class="card-arrow">↗</span>
+      </a>
+
+      <a href="pages/dos.html" class="vuln-card" style="--card-color: #00c8f0">
+        <div class="card-number">04 /</div>
+        <span class="card-icon">🌊</span>
+        <div class="card-title">DoS Simples</div>
+        <div class="card-subtitle">Denial of Service</div>
+        <div class="card-desc">Inundação de requisições para exaurir recursos do servidor e negar serviço a usuários legítimos.</div>
+        <span class="card-arrow">↗</span>
+      </a>
+
+      <a href="pages/broken-auth.html" class="vuln-card" style="--card-color: #00f0a0">
+        <div class="card-number">05 /</div>
+        <span class="card-icon">🔐</span>
+        <div class="card-title">Broken Auth</div>
+        <div class="card-subtitle">Authentication Bypass</div>
+        <div class="card-desc">Tokens fracos, sessões sem expiração e senhas sem limite de tentativas levam a acessos não autorizados.</div>
+        <span class="card-arrow">↗</span>
+      </a>
+
+      <a href="pages/idor.html" class="vuln-card" style="--card-color: #f060a0">
+        <div class="card-number">06 /</div>
+        <span class="card-icon">🔍</span>
+        <div class="card-title">IDOR</div>
+        <div class="card-subtitle">Broken Object Level Auth</div>
+        <div class="card-desc">Acesso a recursos de outros usuários alterando IDs na requisição sem verificação de permissão.</div>
+        <span class="card-arrow">↗</span>
+      </a>
+
+    </div>
+  </main>
+
+  <footer>
+    <span>SegLab — Atividade Acadêmica de Segurança de Dados</span>
+    <span>Ambiente 100% local · Sem dados reais</span>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SQL Injection — SegLab</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Syne:wght@400;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/shared.css">
+  <style>
+    :root { --accent2: #f04060; }
+  </style>
+</head>
+<body>
+  <nav class="page-nav">
+    <a href="../index.html">← SegLab</a>
+    <span class="sep">/</span>
+    <span style="color: #f04060">SQL Injection</span>
+  </nav>
+
+  <div class="hero" style="margin: 20px;">
+    <h2>Igor Trindade Tomaz - RA: 761551</h2>
+  </div>
+
+  <div class="page-header">
+    <div class="vuln-badge" style="color: #f04060; border-color: rgba(240,64,96,0.4)">01 — Database Attack</div>
+    <h1>SQL Injection</h1>
+    <p>Quando o input do usuário é concatenado diretamente em consultas SQL, o atacante pode manipular a lógica da query — bypassando autenticação, extraindo ou destruindo dados.</p>
+  </div>
+
+  <div class="page-content">
+
+    <!-- COMO FUNCIONA -->
+    <div class="panel-full">
+      <div class="panel-label attack"><span class="dot"></span>Como o ataque funciona</div>
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 32px;">
+        <div>
+          <h3>Código vulnerável (Python/Flask)</h3>
+          <div class="code-block">
+<span class="c-muted"># ❌ VULNERÁVEL — concatenação direta</span>
+<span class="c-blue">@app</span>.route(<span class="c-green">'/login'</span>, methods=[<span class="c-green">'POST'</span>])
+<span class="c-yellow">def</span> login():
+    user = request.form[<span class="c-green">'username'</span>]
+    pwd  = request.form[<span class="c-green">'password'</span>]
+
+    query = <span class="c-red">f"SELECT * FROM users
+    WHERE username = '{user}'
+    AND password = '{pwd}'"</span>
+
+    result = db.execute(query)
+    <span class="c-yellow">if</span> result.fetchone():
+        <span class="c-yellow">return</span> <span class="c-green">"Login OK"</span>
+          </div>
+        </div>
+        <div>
+          <h3>O que o atacante injeta</h3>
+          <div class="code-block">
+<span class="c-muted"># Payload no campo username:</span>
+<span class="c-red">admin' --</span>
+<span class="c-muted"># A query gerada vira:</span>
+SELECT * FROM users
+  WHERE username = <span class="c-red">'admin' --'</span>
+  AND password = <span class="c-green">'qualquer_coisa'</span>
+<span class="c-muted">
+# O -- comenta o resto da query.
+# A verificação de senha é ignorada.
+# Login bem-sucedido sem saber a senha!</span>
+          </div>
+          <div class="explain-block" style="margin-top: 16px">
+            <strong>Outros payloads clássicos:</strong><br>
+            <code style="color: #f04060">'; DROP TABLE users; --</code> → apaga a tabela<br>
+            <code style="color: #f04060">' OR '1'='1</code> → retorna todos os registros<br>
+            <code style="color: #f04060">' UNION SELECT username,password FROM users --</code> → exfiltra dados
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- DEMO ATAQUE -->
+    <div class="panel">
+      <div class="panel-label attack"><span class="dot"></span>Simulação — Login Vulnerável</div>
+      <p style="margin-bottom: 20px">Tente fazer login sem saber a senha usando injeção SQL.</p>
+
+      <div class="lab-form">
+        <div class="field-group">
+          <label>Username</label>
+          <input id="sqli-user" class="lab-input" value="admin' --" placeholder="ex: admin' --">
+        </div>
+        <div class="field-group">
+          <label>Password</label>
+          <input id="sqli-pass" class="lab-input" value="qualquer_coisa" placeholder="qualquer coisa">
+        </div>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <button class="btn btn-attack" onclick="runSQLiAttack()">▶ Executar Ataque</button>
+          <button class="btn btn-warn" onclick="fillPayload('union')">UNION payload</button>
+          <button class="btn btn-warn" onclick="fillPayload('drop')">DROP payload</button>
+        </div>
+      </div>
+
+      <div id="sqli-query-output" class="output-box neutral" style="margin-top: 16px;">
+        <span style="color: var(--muted)">// Query gerada aparecerá aqui...</span>
+      </div>
+      <div id="sqli-result" class="output-box neutral" style="margin-top: 8px;">
+        <span style="color: var(--muted)">// Resultado aparecerá aqui...</span>
+      </div>
+    </div>
+
+    <!-- DEFESA -->
+    <div class="panel">
+      <div class="panel-label defense"><span class="dot"></span>Defesa — Como proteger</div>
+
+      <div class="lab-form">
+        <div class="field-group">
+          <label>Username</label>
+          <input id="sqli-safe-user" class="lab-input" value="admin' --" placeholder="Tente injetar...">
+        </div>
+        <div class="field-group">
+          <label>Password</label>
+          <input id="sqli-safe-pass" class="lab-input" value="qualquer_coisa">
+        </div>
+        <button class="btn btn-defense" onclick="runSQLiDefense()">▶ Login Protegido</button>
+      </div>
+
+      <div id="sqli-safe-result" class="output-box neutral" style="margin-top: 16px;">
+        <span style="color: var(--muted)">// Resultado protegido aparecerá aqui...</span>
+      </div>
+
+      <h3 style="margin-top: 24px">Código seguro (Prepared Statement)</h3>
+      <div class="code-block">
+<span class="c-muted"># ✅ SEGURO — parametrização</span>
+<span class="c-yellow">def</span> login_safe(user, pwd):
+    query = <span class="c-green">"""
+    SELECT * FROM users
+    WHERE username = <span class="c-yellow">?</span>
+    AND password = <span class="c-yellow">?</span>
+  """</span>
+    <span class="c-muted"># Parâmetros são passados separados</span>
+    result = db.execute(query, <span class="c-blue">(user, pwd)</span>)
+    <span class="c-muted"># O driver trata o input como dado,
+    # nunca como código SQL.</span>
+      </div>
+    </div>
+
+    <!-- IMPACTO E CHECKLIST -->
+    <div class="panel-full">
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 40px;">
+        <div>
+          <div class="panel-label"><span class="dot"></span>Impacto potencial</div>
+          <table class="impact-table">
+            <tr><th>Vetor</th><th>Severidade</th><th>Descrição</th></tr>
+            <tr><td>Authentication Bypass</td><td><span class="badge badge-crit">Crítico</span></td><td>Login sem senha</td></tr>
+            <tr><td>Data Exfiltration</td><td><span class="badge badge-crit">Crítico</span></td><td>Dump de todas as tabelas</td></tr>
+            <tr><td>Data Destruction</td><td><span class="badge badge-crit">Crítico</span></td><td>DROP TABLE / DELETE</td></tr>
+            <tr><td>Privilege Escalation</td><td><span class="badge badge-high">Alto</span></td><td>UNION com tabela de admins</td></tr>
+          </table>
+        </div>
+        <div>
+          <div class="panel-label defense"><span class="dot"></span>Checklist de defesa</div>
+          <ul class="step-list">
+            <li><span class="step-num">✓</span><div>Sempre usar <strong>Prepared Statements / Parameterized Queries</strong></div></li>
+            <li><span class="step-num">✓</span><div>Usar ORMs como SQLAlchemy que parametrizam automaticamente</div></li>
+            <li><span class="step-num">✓</span><div>Nunca expor mensagens de erro do banco de dados ao usuário</div></li>
+            <li><span class="step-num">✓</span><div>Aplicar <strong>menor privilégio</strong> na conta do banco (só SELECT onde necessário)</div></li>
+            <li><span class="step-num">✓</span><div>Validar e sanitizar todos os inputs antes da query</div></li>
+            <li><span class="step-num">✓</span><div>Usar WAF (Web Application Firewall) como camada adicional</div></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // Banco simulado em memória
+    const fakeDB = [
+      { username: 'admin', password: 'admin123', role: 'administrator' },
+      { username: 'alice', password: 'senha456', role: 'user' },
+      { username: 'bob',   password: 'bob789',   role: 'user' },
+    ];
+
+    function runSQLiAttack() {
+      const user = document.getElementById('sqli-user').value;
+      const pass = document.getElementById('sqli-pass').value;
+      const queryOut = document.getElementById('sqli-query-output');
+      const result = document.getElementById('sqli-result');
+
+      const query = `SELECT * FROM users WHERE username = '${user}' AND password = '${pass}'`;
+      queryOut.className = 'output-box warn';
+      queryOut.innerHTML = `<span style="color:#f0a000">Query gerada:</span>\n${query}`;
+
+      // Simular lógica vulnerável
+      if (user.includes("'") || user.includes('--') || user.toLowerCase().includes('or') ||
+          user.toLowerCase().includes('union') || user.toLowerCase().includes('drop')) {
+
+        if (user.toLowerCase().includes('drop')) {
+          result.className = 'output-box err';
+          result.innerHTML = `💥 INJEÇÃO CRÍTICA: DROP detectado!\nEm um servidor real, isso poderia apagar a tabela.\n[SIMULADO — nenhum dado foi modificado]`;
+        } else if (user.toLowerCase().includes('union')) {
+          result.className = 'output-box err';
+          result.innerHTML = `💀 INJEÇÃO UNION: Exfiltração simulada!\n\n` +
+            fakeDB.map(u => `username: ${u.username} | password: ${u.password} | role: ${u.role}`).join('\n');
+        } else {
+          result.className = 'output-box err';
+          result.innerHTML = `🚨 BYPASS AUTENTICAÇÃO!\nLogin bem-sucedido como: admin\nSem verificar a senha!\n\n[A consulta foi manipulada com sucesso]`;
+        }
+      } else {
+        const found = fakeDB.find(u => u.username === user && u.password === pass);
+        if (found) {
+          result.className = 'output-box ok';
+          result.innerHTML = `✓ Login normal — bem-vindo, ${found.username} (${found.role})`;
+        } else {
+          result.className = 'output-box neutral';
+          result.innerHTML = `✗ Usuário ou senha incorretos.`;
+        }
+      }
+    }
+
+    function fillPayload(type) {
+      if (type === 'union') {
+        document.getElementById('sqli-user').value = "' UNION SELECT username,password,'x' FROM users --";
+        document.getElementById('sqli-pass').value = 'x';
+      } else if (type === 'drop') {
+        document.getElementById('sqli-user').value = "'; DROP TABLE users; --";
+        document.getElementById('sqli-pass').value = 'x';
+      }
+    }
+
+    function runSQLiDefense() {
+      const user = document.getElementById('sqli-safe-user').value;
+      const pass = document.getElementById('sqli-safe-pass').value;
+      const result = document.getElementById('sqli-safe-result');
+
+      // Simula prepared statement: input é sempre tratado como dado literal
+      const sanitizedUser = user; // não precisa escapar — o driver faz isso
+      const found = fakeDB.find(u => u.username === sanitizedUser && u.password === pass);
+
+      result.className = 'output-box ok';
+      if (found) {
+        result.innerHTML = `✓ Login bem-sucedido: ${found.username} (${found.role})`;
+      } else {
+        result.innerHTML = `✗ Credenciais inválidas.\n\nQuery executada com parâmetros:\n` +
+          `  ? = "${user.replace(/'/g, "''")}" (escaped pelo driver)\n` +
+          `  ? = "${pass.replace(/'/g, "''")}"\n\n` +
+          `Injeção não teve efeito — input tratado como string literal.`;
+      }
+    }
+  </script>
+</body>
+</html>

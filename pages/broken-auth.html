@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Broken Auth — SegLab</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Syne:wght@400;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/shared.css">
+</head>
+<body>
+  <nav class="page-nav">
+    <a href="../index.html">← SegLab</a>
+    <span class="sep">/</span>
+    <span style="color: #00f0a0">Broken Auth</span>
+  </nav>
+
+  <div class="hero" style="margin: 20px;">
+    <h2>Igor Trindade Tomaz - RA: 761551</h2>
+  </div>
+
+  <div class="page-header">
+    <div class="vuln-badge" style="color: #00f0a0; border-color: rgba(0,240,160,0.4)">05 — Authentication Bypass</div>
+    <h1>Broken Authentication</h1>
+    <p>Autenticação quebrada é a #2 no OWASP Top 10. Tokens fracos, senhas sem limite de tentativas, sessões eternas e JWTs malconfigurados são vetores clássicos de invasão.</p>
+  </div>
+
+  <div class="page-content">
+
+    <!-- BRUTE FORCE -->
+    <div class="panel">
+      <div class="panel-label attack"><span class="dot"></span>Demo — Brute Force (sem lockout)</div>
+      <p>Endpoint vulnerável não limita tentativas de senha. Qualquer senha pode ser adivinhada.</p>
+
+      <div class="lab-form" style="margin-top: 16px;">
+        <div class="field-group">
+          <label>Usuário alvo</label>
+          <input id="bf-user" class="lab-input" value="admin">
+        </div>
+        <div class="field-group">
+          <label>Wordlist</label>
+          <select id="bf-wordlist" class="lab-select">
+            <option value="common">Top senhas comuns (admin, 123456, password...)</option>
+            <option value="targeted">Ataque dirigido (nome+data)</option>
+          </select>
+        </div>
+        <button id="bf-btn" class="btn btn-attack" onclick="startBruteForce()">▶ Iniciar Brute Force</button>
+      </div>
+
+      <div id="bf-progress" style="margin-top: 16px; display: none;">
+        <div style="font-family: var(--mono); font-size: 11px; color: var(--muted); margin-bottom: 8px">Tentativas:</div>
+        <div class="meter-bar" style="height: 8px; background: var(--border); border-radius: 2px; overflow: hidden; margin-bottom: 12px;">
+          <div id="bf-bar" style="height: 100%; background: #f04060; width: 0%; transition: width 0.2s;"></div>
+        </div>
+      </div>
+
+      <div id="bf-result" class="output-box neutral" style="margin-top: 8px; max-height: 160px; overflow-y: auto;">
+        <span style="color: var(--muted)">// Tentativas aparecerão aqui...</span>
+      </div>
+    </div>
+
+    <!-- BRUTE FORCE PROTEGIDO -->
+    <div class="panel">
+      <div class="panel-label defense"><span class="dot"></span>Defesa — Com Account Lockout</div>
+      <p>Após 5 tentativas erradas, a conta é bloqueada por 15 minutos.</p>
+
+      <div class="lab-form" style="margin-top: 16px;">
+        <div class="field-group">
+          <label>Usuário</label>
+          <input id="lock-user" class="lab-input" value="admin">
+        </div>
+        <div class="field-group">
+          <label>Senha</label>
+          <input id="lock-pass" class="lab-input" value="senha_errada">
+        </div>
+        <button class="btn btn-defense" onclick="tryLoginSafe()">▶ Tentar Login</button>
+      </div>
+
+      <div id="lock-result" class="output-box neutral" style="margin-top: 16px;">
+        <span style="color: var(--muted)">// Resultado aqui...</span>
+      </div>
+
+      <div class="code-block" style="margin-top: 16px;">
+<span class="c-muted"># Python — lockout com Redis</span>
+<span class="c-yellow">def</span> check_login(user, password):
+    key = <span class="c-green">f"attempts:{user}"</span>
+    attempts = redis.incr(key)
+
+    <span class="c-yellow">if</span> attempts == 1:
+        redis.expire(key, 900) <span class="c-muted"># 15 min</span>
+
+    <span class="c-yellow">if</span> attempts > 5:
+        <span class="c-yellow">raise</span> TooManyAttempts(
+            <span class="c-green">"Conta bloqueada. Tente em 15min."</span>
+        )
+
+    <span class="c-yellow">if not</span> verify_password(password):
+        <span class="c-yellow">raise</span> Unauthorized()
+
+    redis.delete(key) <span class="c-muted"># reset no sucesso</span>
+      </div>
+    </div>
+
+    <!-- JWT FRACO -->
+    <div class="panel">
+      <div class="panel-label attack"><span class="dot"></span>Demo — JWT com algoritmo "none"</div>
+      <p>Alguns sistemas aceitam JWTs com <code style="color:#f04060">alg: none</code> — qualquer payload é aceito sem assinatura.</p>
+
+      <div class="lab-form" style="margin-top: 16px;">
+        <div class="field-group">
+          <label>Payload JWT (editar claims)</label>
+          <textarea id="jwt-payload" class="lab-textarea" style="height: 80px;">{"sub": "user_42", "role": "user", "exp": 9999999999}</textarea>
+        </div>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <button class="btn btn-attack" onclick="forgeJWT(false)">▶ Forjar JWT (alg: none)</button>
+          <button class="btn btn-warn" onclick="escalatePrivilege()">role: admin</button>
+        </div>
+      </div>
+
+      <div id="jwt-result" class="output-box neutral" style="margin-top: 16px; word-break: break-all; font-size: 11px;">
+        <span style="color: var(--muted)">// JWT forjado aparecerá aqui...</span>
+      </div>
+    </div>
+
+    <!-- JWT SEGURO -->
+    <div class="panel">
+      <div class="panel-label defense"><span class="dot"></span>Defesa — JWT com RS256 + validação</div>
+
+      <div class="lab-form" style="margin-top: 16px;">
+        <div class="field-group">
+          <label>Simular token recebido</label>
+          <select id="jwt-test-type" class="lab-select">
+            <option value="valid">Token válido e assinado</option>
+            <option value="tampered">Token com payload adulterado</option>
+            <option value="expired">Token expirado</option>
+            <option value="algnone">Token com alg: none</option>
+          </select>
+        </div>
+        <button class="btn btn-defense" onclick="verifyJWT()">▶ Verificar Token</button>
+      </div>
+
+      <div id="jwt-verify-result" class="output-box neutral" style="margin-top: 16px;">
+        <span style="color: var(--muted)">// Resultado da verificação...</span>
+      </div>
+
+      <div class="code-block" style="margin-top: 16px;">
+<span class="c-yellow">import</span> jwt  <span class="c-muted"># pip install PyJWT</span>
+
+<span class="c-muted"># ✅ SEGURO — sempre especificar algoritmo</span>
+<span class="c-yellow">def</span> verify_token(token: str):
+    <span class="c-yellow">try</span>:
+        payload = jwt.decode(
+            token,
+            SECRET_KEY,
+            algorithms=[<span class="c-green">"HS256"</span>],  <span class="c-muted"># obrigatório!</span>
+            options={<span class="c-green">"require"</span>: [<span class="c-green">"exp"</span>, <span class="c-green">"sub"</span>]}
+        )
+    <span class="c-yellow">except</span> jwt.ExpiredSignatureError:
+        <span class="c-yellow">raise</span> Unauthorized(<span class="c-green">"Token expirado"</span>)
+    <span class="c-yellow">except</span> jwt.InvalidAlgorithmError:
+        <span class="c-yellow">raise</span> Unauthorized(<span class="c-green">"Algoritmo inválido"</span>)
+      </div>
+    </div>
+
+    <!-- IMPACTO -->
+    <div class="panel-full">
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 40px;">
+        <div>
+          <div class="panel-label attack"><span class="dot"></span>Impacto potencial</div>
+          <table class="impact-table">
+            <tr><th>Vetor</th><th>Severidade</th><th>Consequência</th></tr>
+            <tr><td>Brute Force</td><td><span class="badge badge-crit">Crítico</span></td><td>Acesso completo à conta</td></tr>
+            <tr><td>JWT alg:none</td><td><span class="badge badge-crit">Crítico</span></td><td>Privilege escalation total</td></tr>
+            <tr><td>Sessão sem expiração</td><td><span class="badge badge-high">Alto</span></td><td>Sessão roubada é válida para sempre</td></tr>
+            <tr><td>Token previsível</td><td><span class="badge badge-high">Alto</span></td><td>Qualquer sessão pode ser calculada</td></tr>
+          </table>
+        </div>
+        <div>
+          <div class="panel-label defense"><span class="dot"></span>Checklist de defesa</div>
+          <ul class="step-list">
+            <li><span class="step-num">✓</span><div>Account lockout após N tentativas + CAPTCHA</div></li>
+            <li><span class="step-num">✓</span><div>Sempre especificar <code>algorithms=["HS256"]</code> na verificação JWT</div></li>
+            <li><span class="step-num">✓</span><div>Tokens com expiração curta (<strong>exp</strong> obrigatório) — 15min a 1h</div></li>
+            <li><span class="step-num">✓</span><div>Usar bcrypt/argon2 para senhas — nunca MD5 ou SHA1</div></li>
+            <li><span class="step-num">✓</span><div>Implementar <strong>refresh tokens</strong> com rotação</div></li>
+            <li><span class="step-num">✓</span><div>MFA para contas com privilégios elevados</div></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // Brute force simulation
+    const commonPasswords = ['123456','password','admin','admin123','qwerty','abc123','letmein','senha','12345678','password1','admin@123','root'];
+    let bfAttempts = 0;
+    let bfInterval = null;
+
+    function startBruteForce() {
+      if (bfInterval) return;
+      bfAttempts = 0;
+      const el = document.getElementById('bf-result');
+      const prog = document.getElementById('bf-progress');
+      prog.style.display = 'block';
+      el.innerHTML = '';
+      el.className = 'output-box neutral';
+
+      // Real password is 'admin123' index 3
+      const targetPassword = 'admin123';
+      const list = [...commonPasswords];
+      let i = 0;
+
+      bfInterval = setInterval(() => {
+        if (i >= list.length) {
+          clearInterval(bfInterval);
+          bfInterval = null;
+          const line = document.createElement('div');
+          line.style.color = 'var(--muted)';
+          line.textContent = `Wordlist esgotada. Tentativas: ${i}`;
+          el.appendChild(line);
+          return;
+        }
+
+        const pwd = list[i];
+        const line = document.createElement('div');
+        bfAttempts++;
+        document.getElementById('bf-bar').style.width = ((i / list.length) * 100) + '%';
+
+        if (pwd === targetPassword) {
+          line.style.color = '#f04060';
+          line.textContent = `[${i+1}] "${pwd}" → ✓ SENHA ENCONTRADA! Login: admin / ${pwd}`;
+          el.className = 'output-box err';
+          clearInterval(bfInterval);
+          bfInterval = null;
+          document.getElementById('bf-bar').style.background = '#f04060';
+          document.getElementById('bf-bar').style.width = '100%';
+        } else {
+          line.style.color = 'var(--muted)';
+          line.textContent = `[${i+1}] "${pwd}" → ✗ inválida`;
+        }
+
+        el.appendChild(line);
+        el.scrollTop = el.scrollHeight;
+        i++;
+      }, 180);
+    }
+
+    // Account lockout simulation
+    const attempts = {};
+    function tryLoginSafe() {
+      const user = document.getElementById('lock-user').value;
+      const pass = document.getElementById('lock-pass').value;
+      const el = document.getElementById('lock-result');
+
+      if (!attempts[user]) attempts[user] = 0;
+      attempts[user]++;
+
+      if (attempts[user] > 5) {
+        el.className = 'output-box err';
+        el.innerHTML = `🔒 Conta bloqueada!\n\nMuitas tentativas falhas para "${user}".\nAguarde 15 minutos antes de tentar novamente.\n\nHTTP 429 Too Many Requests`;
+        return;
+      }
+
+      const realPassword = 'senha_correta';
+      if (pass === realPassword) {
+        attempts[user] = 0;
+        el.className = 'output-box ok';
+        el.innerHTML = `✓ Login bem-sucedido!\nTentativas anteriores: ${attempts[user]}`;
+      } else {
+        el.className = 'output-box warn';
+        el.innerHTML = `✗ Senha incorreta.\nTentativa ${attempts[user]} de 5.\n\n${5 - attempts[user]} tentativas restantes antes do bloqueio.`;
+      }
+    }
+
+    // JWT simulation
+    function btoa64(obj) {
+      return btoa(JSON.stringify(obj)).replace(/=+$/, '');
+    }
+
+    function forgeJWT(safe) {
+      const payloadStr = document.getElementById('jwt-payload').value;
+      let payload;
+      try { payload = JSON.parse(payloadStr); }
+      catch(e) {
+        document.getElementById('jwt-result').className = 'output-box err';
+        document.getElementById('jwt-result').textContent = 'JSON inválido no payload';
+        return;
+      }
+
+      const header = btoa64({alg: 'none', typ: 'JWT'});
+      const body = btoa64(payload);
+      const forgedToken = `${header}.${body}.`;
+
+      const el = document.getElementById('jwt-result');
+      el.className = 'output-box err';
+      el.innerHTML = `🚨 JWT FORJADO (sem assinatura):\n\n${forgedToken}\n\nHeader: {"alg":"none","typ":"JWT"}\nPayload: ${JSON.stringify(payload, null, 2)}\n\nEm servidores vulneráveis, este token seria ACEITO!\nA assinatura (terceira parte) está VAZIA.`;
+    }
+
+    function escalatePrivilege() {
+      const ta = document.getElementById('jwt-payload');
+      ta.value = JSON.stringify({sub: "user_42", role: "admin", exp: 9999999999}, null, 2);
+      forgeJWT(false);
+    }
+
+    function verifyJWT() {
+      const type = document.getElementById('jwt-test-type').value;
+      const el = document.getElementById('jwt-verify-result');
+
+      const results = {
+        valid: {cls: 'ok', msg: '✓ Token válido\n\nAssinatura HS256 verificada\nexp: válido\nsub: user_42\nrole: user\n\nAcesso permitido.'},
+        tampered: {cls: 'err', msg: '✗ REJEITADO (401 Unauthorized)\n\nAssinatura inválida!\nO payload foi modificado após a assinatura.\nA chave secreta não corresponde ao hash.'},
+        expired: {cls: 'err', msg: '✗ REJEITADO (401 Unauthorized)\n\nToken expirado!\nexp: 2024-01-01T00:00:00Z (passado)\nGere um novo token via /auth/refresh'},
+        algnone: {cls: 'err', msg: '✗ REJEITADO (401 Unauthorized)\n\nAlgoritmo "none" não é permitido!\nO servidor exige HS256 explicitamente.\n\nAtaque de JWT alg confusion bloqueado.'}
+      };
+
+      const r = results[type];
+      el.className = `output-box ${r.cls}`;
+      el.textContent = r.msg;
+    }
+  </script>
+</body>
+</html>

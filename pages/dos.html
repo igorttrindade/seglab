@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DoS — SegLab</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Syne:wght@400;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/shared.css">
+  <style>
+    .meter-bar {
+      height: 12px;
+      background: var(--border);
+      border-radius: 2px;
+      overflow: hidden;
+      margin: 8px 0;
+    }
+    .meter-fill {
+      height: 100%;
+      border-radius: 2px;
+      transition: width 0.3s ease, background 0.3s;
+    }
+    .server-stat { margin-bottom: 16px; }
+    .stat-label { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-bottom: 4px; display: flex; justify-content: space-between; }
+  </style>
+</head>
+<body>
+  <nav class="page-nav">
+    <a href="../index.html">← SegLab</a>
+    <span class="sep">/</span>
+    <span style="color: #00c8f0">DoS Simples</span>
+  </nav>
+
+  <div class="hero" style="margin: 20px;">
+    <h2>Igor Trindade Tomaz - RA: 761551</h2>
+  </div>
+
+  <div class="page-header">
+    <div class="vuln-badge" style="color: #00c8f0; border-color: rgba(0,200,240,0.4)">04 — Denial of Service</div>
+    <h1>DoS Simples</h1>
+    <p>Um endpoint sem rate limiting pode ser inundado com requisições até esgotar CPU, memória ou conexões disponíveis — negando serviço a usuários legítimos. Sem DDoS — apenas um atacante único pode causar dano significativo.</p>
+  </div>
+
+  <div class="page-content">
+
+    <!-- CONCEITO -->
+    <div class="panel-full">
+      <div class="panel-label attack" style="color: #00c8f0"><span class="dot" style="background:#00c8f0"></span>Vetores de DoS em endpoints</div>
+      <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; background: var(--border);">
+        <div style="background: var(--surface2); padding: 20px;">
+          <div style="font-family: var(--mono); font-size: 11px; color: #00c8f0; margin-bottom: 8px">REQUEST FLOOD</div>
+          <p>Enviar centenas de requisições por segundo ao mesmo endpoint, saturando o thread pool.</p>
+        </div>
+        <div style="background: var(--surface2); padding: 20px;">
+          <div style="font-family: var(--mono); font-size: 11px; color: #f04060; margin-bottom: 8px">SLOW LORIS</div>
+          <p>Abrir muitas conexões e enviar headers lentamente, mantendo o servidor ocupado com conexões "zumbis".</p>
+        </div>
+        <div style="background: var(--surface2); padding: 20px;">
+          <div style="font-family: var(--mono); font-size: 11px; color: #f0a000; margin-bottom: 8px">PAYLOAD BOMB</div>
+          <p>Enviar JSON/XML gigantesco (1MB+) que força o servidor a processar e alocar memória excessiva.</p>
+        </div>
+        <div style="background: var(--surface2); padding: 20px;">
+          <div style="font-family: var(--mono); font-size: 11px; color: #a060f0; margin-bottom: 8px">REGEX BOMB (ReDoS)</div>
+          <p>Input que causa backtracking catastrófico em regex mal escritas — tranca o event loop do Node.js.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- SIMULADOR DE ATAQUE -->
+    <div class="panel">
+      <div class="panel-label attack" style="color: #00c8f0"><span class="dot" style="background:#00c8f0"></span>Simulador — Servidor sem Rate Limit</div>
+      <p style="margin-bottom: 20px">Simule um flood de requisições e veja o servidor degradar.</p>
+
+      <div class="lab-form">
+        <div class="field-group">
+          <label>Requisições por segundo (RPS do atacante)</label>
+          <input id="dos-rps" class="lab-input" type="number" value="50" min="1" max="500">
+        </div>
+        <div class="field-group">
+          <label>Tipo de ataque</label>
+          <select id="dos-type" class="lab-select">
+            <option value="flood">Request Flood</option>
+            <option value="payload">Payload Bomb (JSON 5MB)</option>
+            <option value="regex">ReDoS (Regex Bomb)</option>
+          </select>
+        </div>
+        <div style="display: flex; gap: 10px;">
+          <button id="btn-attack-dos" class="btn btn-attack" onclick="startDoS()">▶ Iniciar Ataque</button>
+          <button class="btn" style="border-color: var(--border); color: var(--muted)" onclick="stopDoS()">■ Parar</button>
+        </div>
+      </div>
+
+      <div style="margin-top: 24px;">
+        <div class="server-stat">
+          <div class="stat-label"><span>CPU</span><span id="cpu-val">0%</span></div>
+          <div class="meter-bar"><div id="cpu-bar" class="meter-fill" style="width: 0%; background: #00c8f0"></div></div>
+        </div>
+        <div class="server-stat">
+          <div class="stat-label"><span>Memória</span><span id="mem-val">0%</span></div>
+          <div class="meter-bar"><div id="mem-bar" class="meter-fill" style="width: 0%; background: #a060f0"></div></div>
+        </div>
+        <div class="server-stat">
+          <div class="stat-label"><span>Conexões ativas</span><span id="conn-val">0</span></div>
+          <div class="meter-bar"><div id="conn-bar" class="meter-fill" style="width: 0%; background: #f0a000"></div></div>
+        </div>
+        <div class="server-stat">
+          <div class="stat-label"><span>Latência média (ms)</span><span id="lat-val">12</span></div>
+          <div class="meter-bar"><div id="lat-bar" class="meter-fill" style="width: 2%; background: #00f0a0"></div></div>
+        </div>
+      </div>
+
+      <div id="dos-log" class="output-box neutral" style="margin-top: 16px; max-height: 120px; overflow-y: auto;">
+        <span style="color: var(--muted)">// Log de eventos do servidor...</span>
+      </div>
+    </div>
+
+    <!-- SERVIDOR PROTEGIDO -->
+    <div class="panel">
+      <div class="panel-label defense"><span class="dot"></span>Simulador — Com Rate Limiting</div>
+      <p style="margin-bottom: 20px">O mesmo flood é aplicado, mas o servidor tem proteções ativas.</p>
+
+      <div class="lab-form">
+        <div class="field-group">
+          <label>Rate limit configurado (req/s por IP)</label>
+          <input id="rate-limit" class="lab-input" type="number" value="10" min="1" max="100">
+        </div>
+        <div class="field-group">
+          <label>RPS do atacante</label>
+          <input id="dos-rps-safe" class="lab-input" type="number" value="50" min="1" max="500">
+        </div>
+        <div style="display: flex; gap: 10px;">
+          <button id="btn-safe-dos" class="btn btn-defense" onclick="startSafeDoS()">▶ Iniciar (Protegido)</button>
+          <button class="btn" style="border-color: var(--border); color: var(--muted)" onclick="stopSafeDoS()">■ Parar</button>
+        </div>
+      </div>
+
+      <div style="margin-top: 24px;">
+        <div class="server-stat">
+          <div class="stat-label"><span>CPU</span><span id="safe-cpu-val">3%</span></div>
+          <div class="meter-bar"><div id="safe-cpu-bar" class="meter-fill" style="width: 3%; background: #00f0a0"></div></div>
+        </div>
+        <div class="server-stat">
+          <div class="stat-label"><span>Requisições bloqueadas (429)</span><span id="blocked-val">0</span></div>
+          <div class="meter-bar"><div id="blocked-bar" class="meter-fill" style="width: 0%; background: #f04060"></div></div>
+        </div>
+        <div class="server-stat">
+          <div class="stat-label"><span>Latência média (ms)</span><span id="safe-lat-val">12</span></div>
+          <div class="meter-bar"><div id="safe-lat-bar" class="meter-fill" style="width: 2%; background: #00f0a0"></div></div>
+        </div>
+      </div>
+
+      <div id="safe-dos-log" class="output-box ok" style="margin-top: 16px; max-height: 120px; overflow-y: auto;">
+        <span style="color: var(--muted)">// Log do servidor protegido...</span>
+      </div>
+
+      <h3 style="margin-top: 24px">Rate Limiting com Flask-Limiter</h3>
+      <div class="code-block">
+<span class="c-yellow">from</span> flask_limiter <span class="c-yellow">import</span> Limiter
+<span class="c-yellow">from</span> flask_limiter.util <span class="c-yellow">import</span> get_remote_address
+
+limiter = Limiter(
+  app,
+  key_func=get_remote_address,
+  default_limits=[<span class="c-green">"100 per minute"</span>]
+)
+
+<span class="c-blue">@app</span>.route(<span class="c-green">'/api/search'</span>)
+<span class="c-blue">@limiter.limit</span>(<span class="c-green">"10 per second"</span>)
+<span class="c-yellow">def</span> search():
+    <span class="c-muted"># Exceder o limite retorna 429</span>
+    <span class="c-muted"># Too Many Requests</span>
+    ...
+
+<span class="c-muted"># FastAPI: slowapi</span>
+<span class="c-yellow">from</span> slowapi <span class="c-yellow">import</span> Limiter, _rate_limit_exceeded_handler
+      </div>
+    </div>
+
+    <!-- IMPACTO E CHECKLIST -->
+    <div class="panel-full">
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 40px;">
+        <div>
+          <div class="panel-label attack" style="color: #00c8f0"><span class="dot" style="background:#00c8f0"></span>Impacto potencial</div>
+          <table class="impact-table">
+            <tr><th>Ataque</th><th>Severidade</th><th>Efeito</th></tr>
+            <tr><td>Request Flood</td><td><span class="badge badge-high">Alto</span></td><td>Serviço inacessível</td></tr>
+            <tr><td>Payload Bomb</td><td><span class="badge badge-high">Alto</span></td><td>OOM Killer / crash</td></tr>
+            <tr><td>ReDoS</td><td><span class="badge badge-high">Alto</span></td><td>Event loop bloqueado</td></tr>
+            <tr><td>Slow Loris</td><td><span class="badge badge-med">Médio</span></td><td>Conexões esgotadas</td></tr>
+          </table>
+        </div>
+        <div>
+          <div class="panel-label defense"><span class="dot"></span>Checklist de defesa</div>
+          <ul class="step-list">
+            <li><span class="step-num" style="color:#00c8f0">✓</span><div><strong>Rate limiting por IP</strong> com flask-limiter ou slowapi</div></li>
+            <li><span class="step-num" style="color:#00c8f0">✓</span><div>Limitar tamanho máximo de payload (<code>MAX_CONTENT_LENGTH = 1MB</code>)</div></li>
+            <li><span class="step-num" style="color:#00c8f0">✓</span><div>Timeout em todas as operações — nunca bloquear indefinidamente</div></li>
+            <li><span class="step-num" style="color:#00c8f0">✓</span><div>Usar CDN/WAF (Cloudflare, AWS Shield) como camada externa</div></li>
+            <li><span class="step-num" style="color:#00c8f0">✓</span><div>Revisar regex com ferramentas como <strong>safe-regex</strong> ou <strong>vuln-regex-detector</strong></div></li>
+            <li><span class="step-num" style="color:#00c8f0">✓</span><div>Monitorar RPS e alertar sobre anomalias (Prometheus + Grafana)</div></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    let dosInterval = null;
+    let safeDosInterval = null;
+    let cpu = 0, mem = 0, conns = 0, lat = 12;
+    let blocked = 0, safeCpu = 3, safeLat = 12, safeReqs = 0;
+    let totalReqs = 0;
+
+    function getColor(pct) {
+      if (pct < 50) return '#00f0a0';
+      if (pct < 80) return '#f0a000';
+      return '#f04060';
+    }
+
+    function appendLog(id, msg, color) {
+      const el = document.getElementById(id);
+      const line = document.createElement('div');
+      line.style.color = color || 'var(--muted)';
+      const ts = new Date().toLocaleTimeString('pt-BR', {hour12: false});
+      line.textContent = `[${ts}] ${msg}`;
+      if (el.querySelector('span')) el.innerHTML = '';
+      el.appendChild(line);
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function startDoS() {
+      if (dosInterval) return;
+      const rps = parseInt(document.getElementById('dos-rps').value) || 50;
+      const type = document.getElementById('dos-type').value;
+      const interval = Math.max(100, 1000 / rps);
+
+      appendLog('dos-log', `Iniciando ataque: ${type} @ ${rps} RPS`, '#f04060');
+
+      dosInterval = setInterval(() => {
+        totalReqs++;
+        const increment = rps / 100;
+        cpu = Math.min(100, cpu + increment * (type === 'payload' ? 1.5 : type === 'regex' ? 2 : 1) + Math.random() * 2);
+        mem = Math.min(100, mem + increment * (type === 'payload' ? 2.5 : 0.5) + Math.random());
+        conns = Math.min(500, conns + Math.floor(rps / 20));
+        lat = Math.min(30000, 12 + (cpu > 70 ? (cpu - 70) * 50 : 0));
+
+        document.getElementById('cpu-val').textContent = cpu.toFixed(0) + '%';
+        document.getElementById('cpu-bar').style.width = cpu + '%';
+        document.getElementById('cpu-bar').style.background = getColor(cpu);
+        document.getElementById('mem-val').textContent = mem.toFixed(0) + '%';
+        document.getElementById('mem-bar').style.width = mem + '%';
+        document.getElementById('mem-bar').style.background = getColor(mem);
+        document.getElementById('conn-val').textContent = conns;
+        document.getElementById('conn-bar').style.width = Math.min(100, conns / 5) + '%';
+        document.getElementById('conn-bar').style.background = getColor(Math.min(100, conns / 5));
+        document.getElementById('lat-val').textContent = lat > 1000 ? (lat/1000).toFixed(1)+'s' : lat.toFixed(0)+'ms';
+        document.getElementById('lat-bar').style.width = Math.min(100, lat / 300) + '%';
+        document.getElementById('lat-bar').style.background = getColor(Math.min(100, lat / 300));
+
+        if (cpu > 95 || mem > 95) {
+          appendLog('dos-log', `💥 SERVIDOR SOBRECARREGADO! Novos usuários recebem timeout.`, '#f04060');
+        } else if (totalReqs % 20 === 0) {
+          appendLog('dos-log', `${totalReqs} reqs processadas. Latência: ${lat.toFixed(0)}ms`, cpu > 70 ? '#f0a000' : 'var(--muted)');
+        }
+      }, interval);
+    }
+
+    function stopDoS() {
+      if (dosInterval) { clearInterval(dosInterval); dosInterval = null; }
+      cpu = 0; mem = 0; conns = 0; lat = 12; totalReqs = 0;
+      ['cpu', 'mem', 'conn', 'lat'].forEach(k => {
+        document.getElementById(k+'-bar').style.width = '0%';
+        document.getElementById(k+'-val').textContent = k === 'lat' ? '12ms' : k === 'conn' ? '0' : '0%';
+      });
+      appendLog('dos-log', 'Ataque interrompido. Servidor se recuperando...', '#00f0a0');
+    }
+
+    function startSafeDoS() {
+      if (safeDosInterval) return;
+      const rps = parseInt(document.getElementById('dos-rps-safe').value) || 50;
+      const limit = parseInt(document.getElementById('rate-limit').value) || 10;
+      const interval = Math.max(100, 1000 / rps);
+      let reqCount = 0;
+
+      appendLog('safe-dos-log', `Ataque @ ${rps} RPS. Limit: ${limit} req/s por IP`, '#f0a000');
+
+      safeDosInterval = setInterval(() => {
+        reqCount++;
+        const passRate = Math.min(rps, limit) / rps;
+        const blockedInc = Math.floor(rps * (1 - passRate));
+        blocked += blockedInc;
+
+        safeCpu = Math.min(20, 3 + limit * 0.5 + Math.random() * 2);
+        safeLat = 12 + safeCpu * 0.5;
+
+        document.getElementById('safe-cpu-val').textContent = safeCpu.toFixed(0) + '%';
+        document.getElementById('safe-cpu-bar').style.width = safeCpu + '%';
+        document.getElementById('safe-cpu-bar').style.background = '#00f0a0';
+        document.getElementById('blocked-val').textContent = blocked;
+        document.getElementById('blocked-bar').style.width = Math.min(100, blocked / 50) + '%';
+        document.getElementById('safe-lat-val').textContent = safeLat.toFixed(0) + 'ms';
+        document.getElementById('safe-lat-bar').style.width = Math.min(100, safeLat / 300) + '%';
+        document.getElementById('safe-lat-bar').style.background = '#00f0a0';
+
+        if (reqCount % 15 === 0) {
+          const pct = Math.round((1-passRate)*100);
+          appendLog('safe-dos-log', `✓ ${pct}% bloqueado (429). Servidor estável @ ${safeLat.toFixed(0)}ms`, '#00f0a0');
+        }
+      }, interval);
+    }
+
+    function stopSafeDoS() {
+      if (safeDosInterval) { clearInterval(safeDosInterval); safeDosInterval = null; }
+      blocked = 0; safeCpu = 3; safeLat = 12;
+      document.getElementById('blocked-val').textContent = '0';
+      document.getElementById('blocked-bar').style.width = '0%';
+      appendLog('safe-dos-log', '■ Simulação encerrada.', 'var(--muted)');
+    }
+  </script>
+</body>
+</html>
